@@ -1,0 +1,708 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Zeiterfassung – Offline (Auto-Pause)</title>
+  <style>
+    :root{
+      --bg:#f0f2f5;
+      --primary:#3b5370;
+      --text-on-primary:#ffffff;
+      --accent:#f7faff;
+      --text:#2f3e52;
+      --card:#ffffff;
+      --ok:#2e7d32;
+      --warn:#c62828;
+      --muted:#8aa0b9;
+      --radius:14px;
+      --shadow: 0 8px 24px rgba(59,83,112,0.12);
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,"Helvetica Neue",Arial,"Noto Sans",sans-serif}
+    header{background:var(--primary);color:var(--text-on-primary);padding:20px 24px;position:sticky;top:0;z-index:10;box-shadow:var(--shadow)}
+    header h1{margin:0;font-size:22px;letter-spacing:.3px}
+
+    .wrap{max-width:1200px;margin:24px auto;padding:0 16px}
+    .grid{display:grid;grid-template-columns:320px 1fr;gap:16px;align-items:start}
+    @media (max-width:980px){.grid{grid-template-columns:1fr}}
+
+    .card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
+    .card .head{background:var(--primary);color:var(--text-on-primary);padding:14px 16px;font-weight:600}
+    .card .body{padding:16px}
+
+    label{display:block;font-size:13px;margin:10px 0 6px;color:var(--primary);font-weight:600}
+    input[type="text"], input[type="number"], input[type="time"], input[type="month"], select, textarea{width:100%;padding:10px 12px;border:1px solid #d3dbe6;border-radius:10px;background:var(--accent);outline:none}
+    input[type="time"]{padding:8px 10px}
+
+    .row{display:flex;gap:10px}
+    .row > *{flex:1}
+
+    .btn{display:inline-flex;align-items:center;gap:8px;border:0;padding:10px 14px;border-radius:12px;background:var(--primary);color:var(--text-on-primary);cursor:pointer}
+    .btn.secondary{background:#415c7c}
+    .btn.ghost{background:transparent;color:var(--primary);border:1px solid #c6d1de}
+    .btn.danger{background:#b83b3b;color:#fff}
+    .btn:disabled{opacity:.6;cursor:not-allowed}
+
+    .list{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+    .emp-item{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border:1px solid #e1e8f0;border-radius:10px;background:#fff}
+    .emp-item .name{font-weight:600;color:#2f3e52}
+    .emp-item small{color:var(--muted)}
+    .emp-item .actions{display:flex;gap:8px}
+
+    .toolbar{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px}
+
+    table{width:100%;border-collapse:separate;border-spacing:0 8px}
+    thead th{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#5a718f;text-align:left;padding:0 10px}
+    tbody tr{background:#fff}
+    tbody td{padding:8px 10px;border-top:1px solid #e6edf5;border-bottom:1px solid #e6edf5;vertical-align:middle}
+    tbody tr td:first-child{border-left:1px solid #e6edf5;border-top-left-radius:10px;border-bottom-left-radius:10px}
+    tbody tr td:last-child{border-right:1px solid #e6edf5;border-top-right-radius:10px;border-bottom-right-radius:10px}
+
+    .badge{padding:4px 8px;border-radius:999px;font-size:12px}
+    .badge.ok{background:#e6f4ea;color:var(--ok)}
+    .badge.warn{background:#fdecea;color:var(--warn)}
+
+    .kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0}
+    .kpi .k{background:#fff;border:1px solid #e6edf5;border-radius:12px;padding:12px}
+    .k .t{font-size:12px;color:#5a718f}
+    .k .v{font-size:20px;font-weight:700;color:#2f3e52}
+
+    footer{margin:24px 0;text-align:center;color:#8aa0b9;font-size:12px}
+
+    @media print{
+      header,.no-print,.card.controls{display:none !important}
+      body{background:#fff}
+      #print-area{display:block !important}
+      .print-page{font-size:12pt;color:#000}
+      .print-head{margin-bottom:14px}
+      .print-head h2{margin:0 0 4px 0}
+      .print-meta{display:grid;grid-template-columns:repeat(2,1fr);gap:6px 18px}
+      .print-table{width:100%;border-collapse:collapse}
+      .print-table th,.print-table td{border:1px solid #999;padding:6px 8px}
+      .sig{margin-top:24px}
+    }
+
+    #print-area{display:none}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Zeiterfassung</h1>
+  </header>
+
+  <div class="wrap">
+    <div class="grid">
+      <section class="card" id="empCard">
+        <div class="head">Mitarbeiter anlegen</div>
+        <div class="body">
+          <div class="row">
+            <div>
+              <label for="empVorname">Vorname</label>
+              <input id="empVorname" type="text" placeholder="z. B. Anna" />
+            </div>
+            <div>
+              <label for="empName">Nachname</label>
+              <input id="empName" type="text" placeholder="z. B. Müller" />
+            </div>
+          </div>
+          <div class="row">
+            <div>
+              <label for="empPN">Personalnummer</label>
+              <input id="empPN" type="text" placeholder="z. B. 10023" />
+            </div>
+          </div>
+          <div class="row" style="margin-top:10px">
+            <button class="btn" id="btnAddEmp">Mitarbeiter anlegen</button>
+            <button class="btn ghost" id="btnClearEmp">Felder leeren</button>
+          </div>
+
+          <hr style="border:none;border-top:1px solid #e6edf5;margin:16px 0">
+
+          <label for="empFilter">Mitarbeiter suchen</label>
+          <input id="empFilter" type="text" placeholder="Name / Personalnummer" />
+          <div class="list" id="empList"></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="head">Zeiterfassung</div>
+        <div class="body">
+          <div class="toolbar">
+            <div style="min-width:260px">
+              <label for="selEmployee">Mitarbeiter</label>
+              <select id="selEmployee"></select>
+            </div>
+            <div>
+              <label for="selMonth">Monat</label>
+              <input id="selMonth" type="month" />
+            </div>
+            <div class="no-print" style="align-self:end;display:flex;gap:8px">
+              <button class="btn" id="btnSave">Änderungen speichern</button>
+              <button class="btn secondary" id="btnPrint">PDF (aktueller Monat)</button>
+            </div>
+          </div>
+
+          <div class="kpi">
+            <div class="k"><div class="t">IST</div><div class="v" id="kIst">0:00</div></div>
+            <div class="k"><div class="t">SOLL</div><div class="v" id="kSoll">0:00</div></div>
+            <div class="k"><div class="t">Noch zu leisten</div><div class="v" id="kRest">0:00</div></div>
+            <div class="k"><div class="t">Überstunden</div><div class="v" id="kUeber">0:00</div></div>
+          </div>
+
+          <div class="card controls no-print" style="background:var(--accent);border-radius:12px;padding:12px;border:1px solid #d3dbe6;margin-bottom:12px">
+            <strong style="color:var(--primary)">Hinweis:</strong> Arbeitszeitmodell 40 Std./Woche (SOLL=8 Std. pro Werktag Mo–Fr). Mindestpausen nach ArbZG werden automatisch abgezogen: bis 6 Std. keine, >6–9 Std.: 30 Min, >9 Std.: 45 Min.
+          </div>
+
+          <div style="overflow:auto">
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:120px">Datum</th>
+                  <th style="width:90px">Wochentag</th>
+                  <th style="width:130px">Kommen</th>
+                  <th style="width:130px">Gehen</th>
+                  <th style="width:120px">Auto-Pause</th>
+                  <th style="width:120px">Stunden</th>
+                  </tr>
+              </thead>
+              <tbody id="tbody"></tbody>
+            </table>
+            <div class="legal-note no-print" style="font-size:12px;color:#8aa0b9;margin-top:6px">⚖️ Gesetzliche Mindestpause wird – falls nötig – automatisch abgezogen (Spalte „Auto-Pause“).</div>
+
+            <!-- Bilanz-Card -->
+            <div class="card" id="balanceCard" style="margin-top:12px">
+              <div class="head">Bilanz</div>
+              <div class="body">
+                <div class="row" style="align-items:end;gap:8px">
+                  <div style="max-width:220px">
+                    <label for="balanceMode">Ansicht</label>
+                    <select id="balanceMode">
+                      <option value="week">Wochenbilanz</option>
+                      <option value="month">Monatsbilanz</option>
+                    </select>
+                  </div>
+                </div>
+                <div id="balanceList" class="list" style="margin-top:10px"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <footer class="no-print">Lokale Speicherung via IndexedDB. Läuft vollständig offline im Browser.</footer>
+  </div>
+
+  <div id="print-area">
+    <div class="print-page" id="printPage"></div>
+  </div>
+
+  <script>
+    // ===== IndexedDB Helper =====
+    const DB_NAME = 'zeiterfassung-v1';
+    const DB_VERSION = 1;
+    let db;
+
+    function openDB(){
+      return new Promise((resolve, reject)=>{
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onupgradeneeded = ()=>{
+          const db = req.result;
+          if(!db.objectStoreNames.contains('employees')){
+            const s = db.createObjectStore('employees', { keyPath: 'id', autoIncrement: true });
+            s.createIndex('by_lastname','lastName',{unique:false});
+            s.createIndex('by_personal','personalNumber',{unique:false});
+          }
+          if(!db.objectStoreNames.contains('entries')){
+            const s = db.createObjectStore('entries', { keyPath: 'id' });
+            s.createIndex('by_employee','employeeId',{unique:false});
+            s.createIndex('by_employee_date','employeeDate',{unique:false});
+          }
+        };
+        req.onsuccess = ()=> resolve(req.result);
+        req.onerror = ()=> reject(req.error);
+      });
+    }
+
+    function tx(storeNames, mode='readonly'){
+      return db.transaction(storeNames, mode);
+    }
+
+    // Employees
+    async function addEmployee(firstName,lastName,personalNumber){
+      const t = tx(['employees'],'readwrite');
+      const data = { firstName, lastName, personalNumber, createdAt: new Date().toISOString() };
+      return await new Promise((res, rej)=>{
+        const req = t.objectStore('employees').add(data);
+        req.onsuccess = ()=> res(req.result);
+        req.onerror = ()=> rej(req.error);
+      });
+    }
+
+    async function listEmployees(){
+      const t = tx(['employees']);
+      const s = t.objectStore('employees');
+      const idx = s.index('by_lastname');
+      return await new Promise((res, rej)=>{
+        const out=[]; const req = idx.openCursor();
+        req.onsuccess = ()=>{ const cur = req.result; if(cur){ out.push({id:cur.primaryKey, ...cur.value}); cur.continue(); } else { res(out); } };
+        req.onerror = ()=> rej(req.error);
+      });
+    }
+
+    async function getEmployee(id){
+      const t = tx(['employees']);
+      return await new Promise((res, rej)=>{
+        const req = t.objectStore('employees').get(Number(id));
+        req.onsuccess = ()=> res(req.result);
+        req.onerror = ()=> rej(req.error);
+      });
+    }
+
+    async function deleteEmployeeCascade(employeeId){
+      const idNum = Number(employeeId);
+      // Mitarbeiter löschen
+      await new Promise((res, rej)=>{
+        const t1 = tx(['employees'],'readwrite');
+        const req = t1.objectStore('employees').delete(idNum);
+        req.onsuccess = ()=> res(true);
+        req.onerror = ()=> rej(req.error);
+      });
+      // Einträge des Mitarbeiters löschen
+      await new Promise((res, rej)=>{
+        const t2 = tx(['entries'],'readwrite');
+        const idx = t2.objectStore('entries').index('by_employee');
+        const cursorReq = idx.openCursor(IDBKeyRange.only(idNum));
+        cursorReq.onsuccess = ()=>{
+          const cur = cursorReq.result;
+          if(cur){
+            const delReq = t2.objectStore('entries').delete(cur.value.id);
+            delReq.onsuccess = ()=> cur.continue();
+            delReq.onerror = ()=> rej(delReq.error);
+          } else { res(true); }
+        };
+        cursorReq.onerror = ()=> rej(cursorReq.error);
+      });
+    }
+
+    // Entries
+    function entryId(employeeId, date){ return `${employeeId}_${date}`; }
+
+    async function saveEntry({employeeId, date, start, end, note}){
+      const calc = computeNet(start, end);
+      const id = entryId(employeeId,date);
+      const employeeDate = `${employeeId}_${date}`;
+      const t = tx(['entries'],'readwrite');
+      return await new Promise((res, rej)=>{
+        const obj = {
+          id,
+          employeeId:Number(employeeId),
+          date,
+          start:start||'',
+          end:end||'',
+          note:note||'',
+          autoPauseMin: calc.legalMin,
+          hours: Math.round((calc.netMin/60)*100)/100, // Dezimalstunden
+          employeeDate
+        };
+        const req = t.objectStore('entries').put(obj);
+        req.onsuccess = ()=> res(obj);
+        req.onerror = ()=> rej(req.error);
+      });
+    }
+
+    async function deleteEntry(employeeId, date){
+      const id = entryId(employeeId,date);
+      const t = tx(['entries'],'readwrite');
+      return await new Promise((res, rej)=>{
+        const req = t.objectStore('entries').delete(id);
+        req.onsuccess = ()=> res(true);
+        req.onerror = ()=> rej(req.error);
+      });
+    }
+
+    async function getEntriesForEmployeeMonth(employeeId, year, month){
+      const t = tx(['entries']);
+      const s = t.objectStore('entries').index('by_employee');
+      return await new Promise((res, rej)=>{
+        const req = s.openCursor(IDBKeyRange.only(Number(employeeId)));
+        const prefix = `${year}-${String(month).padStart(2,'0')}-`;
+        const out = new Map();
+        req.onsuccess = ()=>{ const cur = req.result; if(cur){ const v = cur.value; if(v.date.startsWith(prefix)) out.set(v.date, v); cur.continue(); } else { res(out); } };
+        req.onerror = ()=> rej(req.error);
+      });
+    }
+
+    // ===== Utilities =====
+    function toISODate(y,m,d){ return `${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`; }
+
+    function formatDateDE(iso){ try{ if(!iso) return ''; const [y,m,d] = iso.split('-'); return `${d}.${m}.${y}`; } catch { return iso||''; } }
+
+    function parseTime(t){
+      if(!t || typeof t !== 'string' || !t.includes(':')) return null;
+      const [h,m] = t.split(':').map(Number);
+      if(Number.isNaN(h) || Number.isNaN(m)) return null;
+      return h*60 + m;
+    }
+
+    function formatHMFromMin(min){
+      min = Math.max(0, Math.round(min||0));
+      const h = Math.floor(min/60);
+      const m = min % 60;
+      return `${h}:${String(m).padStart(2,'0')}`;
+    }
+
+    function germanWeekday(date){
+      const d = new Date(date);
+      const days = ['So','Mo','Di','Mi','Do','Fr','Sa'];
+      return days[d.getDay()];
+    }
+
+    function workingDaysInMonth(year, month){
+      const d = new Date(year, month-1, 1);
+      let count = 0;
+      while(d.getMonth() === month-1){
+        const day = d.getDay();
+        if(day >= 1 && day <= 5) count++;
+        d.setDate(d.getDate()+1);
+      }
+      return count;
+    }
+
+    function sum(arr){ return arr.reduce((a,b)=>a+b,0); }
+
+    function legalBreakMin(totalSpanMin){
+      if(totalSpanMin > 9*60) return 45;
+      if(totalSpanMin > 6*60) return 30;
+      return 0;
+    }
+
+    function computeNet(start, end){
+      const s = parseTime(start);
+      const e = parseTime(end);
+      if(s === null || e === null) return {totalMin:0, legalMin:0, netMin:0};
+      let total = e - s;
+      if(total < 0) return {totalMin:0, legalMin:0, netMin:0};
+      const required = legalBreakMin(total);
+      const net = Math.max(0, total - required);
+      return {totalMin: total, legalMin: required, netMin: net};
+    }
+
+    // ===== Balances (Week/Month) =====
+    function isoWeekInfo(iso){
+      const d = new Date(iso);
+      const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+      const day = (t.getUTCDay()+6)%7; // 0=Mo
+      t.setUTCDate(t.getUTCDate()-day+3); // to Thursday
+      const firstThu = new Date(Date.UTC(t.getUTCFullYear(),0,4));
+      const week = 1 + Math.round(((t - firstThu)/86400000 - 3 + ((firstThu.getUTCDay()+6)%7))/7);
+      const year = t.getUTCFullYear();
+      return {year, week};
+    }
+    function weekMonSunFromIso(iso){
+      const d = new Date(iso);
+      const day = (d.getDay()+6)%7; // 0=Mo
+      const mon = new Date(d); mon.setDate(d.getDate()-day);
+      const sun = new Date(mon); sun.setDate(mon.getDate()+6);
+      const toIso=(x)=> x.toISOString().slice(0,10);
+      return {mon: toIso(mon), sun: toIso(sun)};
+    }
+    function buildWeekSummary(year, month){
+      const rows = getTableData();
+      const minutesByDate = new Map(rows.map(r=>[r.date, r.netMinutes]));
+      const daysInMonth = new Date(year, month, 0).getDate();
+      const map = new Map();
+      for(let d=1; d<=daysInMonth; d++){
+        const iso = toISODate(year, month, d);
+        const {year: wy, week} = isoWeekInfo(iso);
+        const key = `${wy}-W${String(week).padStart(2,'0')}`;
+        if(!map.has(key)){
+          const {mon, sun} = weekMonSunFromIso(iso);
+          map.set(key, {week, year: wy, mon, sun, istMin:0, sollMin:0});
+        }
+        const rec = map.get(key);
+        rec.istMin += minutesByDate.get(iso)||0;
+        const wd = germanWeekday(iso);
+        if(['Mo','Di','Mi','Do','Fr'].includes(wd)) rec.sollMin += 8*60;
+      }
+      return Array.from(map.values()).sort((a,b)=> a.year-b.year || a.week-b.week);
+    }
+    function renderBalance(){
+      const sel = document.getElementById('balanceMode');
+      if(!sel) return;
+      const mode = sel.value;
+      const list = document.getElementById('balanceList');
+      list.innerHTML='';
+      const {year, month} = parseMonth();
+      if(mode==='week'){
+        const weeks = buildWeekSummary(year, month);
+        weeks.forEach(w=>{
+          const delta = w.istMin - w.sollMin;
+          const div = document.createElement('div');
+          div.className = 'emp-item';
+          div.innerHTML = `<div><div class="name">KW ${String(w.week).padStart(2,'0')} (${formatDateDE(w.mon)} – ${formatDateDE(w.sun)})</div><small>IST: ${formatHMFromMin(w.istMin)} | SOLL: ${formatHMFromMin(w.sollMin)} | Δ: ${delta>=0?'+':''}${formatHMFromMin(Math.abs(delta))}</small></div>`;
+          list.appendChild(div);
+        });
+      } else {
+        const rows = getTableData();
+        const istMin = sum(rows.map(r=>r.netMinutes));
+        const sollMin = workingDaysInMonth(year, month) * 8 * 60;
+        const delta = istMin - sollMin;
+        const div = document.createElement('div');
+        div.className = 'emp-item';
+        const monthStr = new Date(year, month-1, 1).toLocaleDateString('de-DE', {month:'long', year:'numeric'});
+        div.innerHTML = `<div><div class="name">Monat ${monthStr}</div><small>IST: ${formatHMFromMin(istMin)} | SOLL: ${formatHMFromMin(sollMin)} | Δ: ${delta>=0?'+':''}${formatHMFromMin(Math.abs(delta))}</small></div>`;
+        list.appendChild(div);
+      }
+    }
+
+    // ===== UI Logic =====
+    const empVorname = document.getElementById('empVorname');
+    const empName = document.getElementById('empName');
+    const empPN = document.getElementById('empPN');
+    const btnAddEmp = document.getElementById('btnAddEmp');
+    const btnClearEmp = document.getElementById('btnClearEmp');
+    const empFilter = document.getElementById('empFilter');
+    const empList = document.getElementById('empList');
+
+    const selEmployee = document.getElementById('selEmployee');
+    const selMonth = document.getElementById('selMonth');
+    const tbody = document.getElementById('tbody');
+
+    const kIst = document.getElementById('kIst');
+    const kSoll = document.getElementById('kSoll');
+    const kRest = document.getElementById('kRest');
+    const kUeber = document.getElementById('kUeber');
+
+    const btnSave = document.getElementById('btnSave');
+    const btnPrint = document.getElementById('btnPrint');
+
+    let currentEmployeeId = null;
+
+    async function refreshEmployees(selectKeep=false){
+      const list = await listEmployees();
+      const f = empFilter.value.trim().toLowerCase();
+      empList.innerHTML = '';
+      list.filter(e=>{
+        const hay = `${e.firstName} ${e.lastName} ${e.personalNumber}`.toLowerCase();
+        return hay.includes(f);
+      }).forEach(e=>{
+        const div = document.createElement('div');
+        div.className = 'emp-item';
+        const left = document.createElement('div');
+        left.innerHTML = `<div class="name">${e.firstName} ${e.lastName}</div><small>PN: ${e.personalNumber||'-'}</small>`;
+        const right = document.createElement('div');
+        right.className = 'actions';
+        const btnSel = document.createElement('button');
+        btnSel.className = 'btn ghost';
+        btnSel.textContent = 'Auswählen';
+        btnSel.onclick = ()=>{ selEmployee.value = e.id; selEmployee.dispatchEvent(new Event('change')); window.scrollTo({top:0,behavior:'smooth'}); };
+        const btnDel = document.createElement('button');
+        btnDel.className = 'btn danger';
+        btnDel.textContent = 'Löschen';
+        btnDel.title = 'Mitarbeiter und alle Zeiteinträge entfernen';
+        btnDel.onclick = async ()=>{
+          if(confirm(`Mitarbeiter "${e.firstName} ${e.lastName}" wirklich löschen? Alle Zeit-Einträge werden ebenfalls entfernt.`)){
+            await deleteEmployeeCascade(e.id);
+            await refreshEmployees();
+            if(selEmployee.value == e.id){ currentEmployeeId = null; await renderMonth(); }
+          }
+        };
+        right.appendChild(btnSel);
+        right.appendChild(btnDel);
+        div.appendChild(left); div.appendChild(right);
+        empList.appendChild(div);
+      });
+
+      // Select box
+      const prev = selEmployee.value;
+      selEmployee.innerHTML = '';
+      list.forEach(e=>{
+        const opt = document.createElement('option');
+        opt.value = e.id; opt.textContent = `${e.lastName}, ${e.firstName} (PN: ${e.personalNumber||'-'})`;
+        selEmployee.appendChild(opt);
+      });
+      if(list.length){
+        selEmployee.value = selectKeep && prev ? prev : list[0].id;
+        currentEmployeeId = selEmployee.value;
+      }else{
+        selEmployee.innerHTML = '<option value="">— keine Mitarbeiter —</option>';
+        currentEmployeeId = null;
+      }
+    }
+
+    function setDefaultMonth(){
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth()+1).padStart(2,'0');
+      selMonth.value = `${y}-${m}`;
+    }
+
+    function parseMonth(){
+      if(!selMonth.value) return {year: new Date().getFullYear(), month: new Date().getMonth()+1};
+      const [y,m] = selMonth.value.split('-').map(Number);
+      return {year:y, month:m};
+    }
+
+    function makeRow(date, entry){
+      const tr = document.createElement('tr');
+      tr.dataset.date = date;
+      const wd = germanWeekday(date);
+      const isWorkday = ['Mo','Di','Mi','Do','Fr'].includes(wd);
+      tr.innerHTML = `
+        <td>${formatDateDE(date)}</td>
+        <td><span class="badge ${isWorkday? 'ok':'warn'}">${wd}</span></td>
+        <td><input type="time" step="60" value="${entry?.start||''}"></td>
+        <td><input type="time" step="60" value="${entry?.end||''}"></td>
+        <td class="autoPause">0:00</td>
+        <td class="hours" style="font-weight:700">0:00</td>
+      `;
+      const iStart = tr.children[2].firstElementChild;
+      const iEnd   = tr.children[3].firstElementChild;
+      const iAutoPause = tr.children[4];
+      const iHours = tr.children[5];
+      function recalc(){
+        const { totalMin, legalMin, netMin } = computeNet(iStart.value, iEnd.value);
+        iAutoPause.textContent = formatHMFromMin(legalMin);
+        iHours.textContent = formatHMFromMin(netMin) + (legalMin>0 && totalMin>0 ? ' ⚖️' : '');
+        iHours.title = (totalMin>0)
+          ? (legalMin>0 ? `Es wurden ${legalMin} min gesetzliche Mindestpause abgezogen.` : 'Keine gesetzliche Pause erforderlich.')
+          : '';
+        refreshKPIs();
+      }
+
+      iStart.addEventListener('change', recalc);
+      iEnd.addEventListener('change', recalc);
+
+      // initial
+      recalc();
+      return tr;
+    }
+
+    async function renderMonth(){
+      tbody.innerHTML = '';
+      if(!currentEmployeeId) return;
+      const {year, month} = parseMonth();
+      const entries = await getEntriesForEmployeeMonth(currentEmployeeId, year, month);
+      const daysInMonth = new Date(year, month, 0).getDate();
+      for(let d=1; d<=daysInMonth; d++){
+        const date = toISODate(year, month, d);
+        const entry = entries.get(date);
+        tbody.appendChild(makeRow(date, entry));
+      }
+      refreshKPIs();
+    }
+
+    function getTableData(){
+      const rows = [...tbody.querySelectorAll('tr')];
+      return rows.map(tr=>{
+        const date  = tr.dataset.date;
+        const start = tr.children[2].firstElementChild.value || '';
+        const end   = tr.children[3].firstElementChild.value || '';
+        const calc  = computeNet(start, end);
+        return { date, start, end, netMinutes: calc.netMin, autoPauseMin: calc.legalMin };
+      });
+    }
+
+    function refreshKPIs(){
+      const rows = getTableData();
+      const istMin = sum(rows.map(r=>r.netMinutes));
+      const {year, month} = parseMonth();
+      const sollMin = workingDaysInMonth(year, month) * 8 * 60;
+      const restMin = Math.max(0, sollMin - istMin);
+      const ueberMin = Math.max(0, istMin - sollMin);
+      kIst.textContent = formatHMFromMin(istMin);
+      kSoll.textContent = formatHMFromMin(sollMin);
+      kRest.textContent = formatHMFromMin(restMin);
+      kUeber.textContent = formatHMFromMin(ueberMin);
+      renderBalance();
+    }
+
+    async function saveAll(){
+      if(!currentEmployeeId) return;
+      const rows = getTableData();
+      for(const r of rows){
+        if(r.start && r.end){
+          await saveEntry({employeeId: currentEmployeeId, date: r.date, start: r.start, end: r.end});
+        } else {
+          await deleteEntry(currentEmployeeId, r.date);
+        }
+      }
+      await renderMonth();
+      alert('Gespeichert.');
+    }
+
+    async function printMonth(){
+      if(!currentEmployeeId) return;
+      const emp = await getEmployee(currentEmployeeId);
+      const {year, month} = parseMonth();
+      const monthStr = new Date(year, month-1, 1).toLocaleDateString('de-DE', {month:'long', year:'numeric'});
+      const rows = getTableData();
+      const istMin = sum(rows.map(r=>r.netMinutes));
+      const sollMin = workingDaysInMonth(year, month) * 8 * 60;
+      const restMin = Math.max(0, sollMin - istMin);
+      const ueberMin = Math.max(0, istMin - sollMin);
+
+      const tableRows = rows.map(r => (
+        `<tr><td>${formatDateDE(r.date)}</td><td>${germanWeekday(r.date)}</td><td>${r.start||'-'}</td><td>${r.end||'-'}</td><td>${formatHMFromMin(r.autoPauseMin||0)}</td><td style="text-align:right">${formatHMFromMin(r.netMinutes)}</td></tr>`
+      )).join('');
+
+      const html = `
+        <div class="print-head">
+          <h2>Stundennachweis – ${monthStr}</h2>
+          <div class="print-meta">
+            <div><strong>Vorname:</strong> ${emp?.firstName||''}</div>
+            <div><strong>Nachname:</strong> ${emp?.lastName||''}</div>
+            <div><strong>Personalnummer:</strong> ${emp?.personalNumber||''}</div>
+            <div><strong>Erstellt am:</strong> ${new Date().toLocaleDateString('de-DE')}</div>
+          </div>
+        </div>
+        <table class="print-table">
+          <thead><tr><th>Datum</th><th>Wochentag</th><th>Kommen</th><th>Gehen</th><th>Auto-Pause</th><th>Stunden</th></tr></thead>
+          <tbody>${tableRows}</tbody>
+        </table>
+        <div style="margin-top:12px">
+          <strong>IST:</strong> ${formatHMFromMin(istMin)} &nbsp; | &nbsp;
+          <strong>SOLL:</strong> ${formatHMFromMin(sollMin)} &nbsp; | &nbsp;
+          <strong>Noch zu leisten:</strong> ${formatHMFromMin(restMin)} &nbsp; | &nbsp;
+          <strong>Überstunden:</strong> ${formatHMFromMin(ueberMin)}
+        </div>
+        <div class="sig">
+          <div>Unterschrift Mitarbeiter: ____________________________ &nbsp;&nbsp; Datum: ____________</div>
+        </div>
+      `;
+      const printPage = document.getElementById('printPage');
+      printPage.innerHTML = html;
+      window.print();
+    }
+
+    // ===== Events & Init =====
+    document.getElementById('btnAddEmp').addEventListener('click', async ()=>{
+      const fn = empVorname.value.trim();
+      const ln = empName.value.trim();
+      if(!fn || !ln){ alert('Bitte Vor- und Nachname angeben.'); return; }
+      await addEmployee(fn, ln, empPN.value.trim());
+      empVorname.value = empName.value = empPN.value = '';
+      await refreshEmployees();
+    });
+    document.getElementById('btnClearEmp').addEventListener('click', ()=>{ empVorname.value = empName.value = empPN.value = ''; empVorname.focus(); });
+    empFilter.addEventListener('input', ()=> refreshEmployees(true));
+
+    selEmployee.addEventListener('change', async ()=>{ currentEmployeeId = selEmployee.value; await renderMonth(); });
+    selMonth.addEventListener('change', renderMonth);
+    document.getElementById('balanceMode').addEventListener('change', renderBalance);
+
+    btnSave.addEventListener('click', saveAll);
+    btnPrint.addEventListener('click', printMonth);
+
+    (async function init(){
+      db = await openDB();
+      await refreshEmployees();
+      setDefaultMonth();
+      await renderMonth();
+    })();
+  </script>
+</body>
+</html>
